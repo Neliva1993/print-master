@@ -5,6 +5,5 @@
   "display": "standalone",
   "background_color": "#f1f4f5",
   "theme_color": "#315c72",
-  "orientation": "any",
-  "icons": []
+  "orientation": "any"
 }

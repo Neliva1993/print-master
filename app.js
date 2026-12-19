@@ -1,82 +1,61 @@
 const $=id=>document.getElementById(id);
-
-let photos=[], placements=[], selected=-1, orientation='portrait', mode='auto', dims=[100,150], drag=null;
-const DB_NAME='PrintMasterLocal', DB_VERSION=1, STORE='projects';
-function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
-async function dbAction(action, value){const db=await openDB();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,action==='getAll'?'readonly':'readwrite');const store=tx.objectStore(STORE);let req;if(action==='put')req=store.put(value);else if(action==='getAll')req=store.getAll();else if(action==='delete')req=store.delete(value);else if(action==='get')req=store.get(value);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();tx.onerror=()=>reject(tx.error)})}
-function dataUrlFromBlob(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)})}
-function blobFromDataUrl(url){return fetch(url).then(r=>r.blob())}
-
-const paper=$('paper'), sheet=$('sheet');
-function getDims(){let d=paper.value==='custom'?[+ $('customW').value,+ $('customH').value]:paper.value.split(',').map(Number);if(orientation==='landscape')d.reverse();return d}
-function updatePaper(){dims=getDims();$('custom').classList.toggle('hidden',paper.value!=='custom');$('paperInfo').textContent=`${dims[0]} × ${dims[1]} мм · ${orientation==='portrait'?'книжная':'альбомная'}`;sheet.style.aspectRatio=`${dims[0]}/${dims[1]}`;render()}
-function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2100)}
-function autoLayout(){if(!photos.length)return;const m=Math.max(0,+$('margin').value||0),g=Math.max(0,+$('gap').value||0),w=dims[0]-2*m,h=dims[1]-2*m;let best=null;
- for(let c=1;c<=Math.min(10,photos.length);c++){let r=Math.ceil(photos.length/c),cw=(w-(c-1)*g)/c,ch=(h-(r-1)*g)/r;if(cw<=0||ch<=0)continue;let score=0;photos.forEach(p=>{let s=Math.min(cw/p.width,ch/p.height);score+=p.width*p.height*s*s});if(!best||score>best.score)best={c,r,cw,ch,score}}
- if(!best)return;placements=photos.map((p,i)=>{let col=i%best.c,row=Math.floor(i/best.c),s=Math.min(best.cw/p.width,best.ch/p.height);let ww=p.width*s,hh=p.height*s;return{x:m+col*(best.cw+g)+(best.cw-ww)/2,y:m+row*(best.ch+g)+(best.ch-hh)/2,w:ww,h:hh}});selected=-1;render()}
-function render(){const [W,H]=dims,scale=sheet.clientWidth/W||1;sheet.innerHTML='';sheet.style.aspectRatio=`${W}/${H}`;if(!photos.length){sheet.innerHTML='<div class="empty">Добавьте изображения<br>для начала работы</div>'}else{photos.forEach((p,i)=>{let q=placements[i];if(!q)return;let el=document.createElement('img');el.src=p.url;el.className='placed'+(selected===i?' selected':'');el.draggable=false;el.style.left=(q.x*scale)+'px';el.style.top=(q.y*scale)+'px';el.style.width=(q.w*scale)+'px';el.style.height=(q.h*scale)+'px';el.addEventListener('pointerdown',e=>startDrag(e,i,'move'));sheet.append(el);if(selected===i){let h=document.createElement('div');h.className='resize';h.addEventListener('pointerdown',e=>startDrag(e,i,'resize'));sheet.append(h)}})}
- $('count').textContent=`${photos.length} фото`;$('jpgBtn').disabled=!photos.length;$('pdfBtn').disabled=!photos.length;$('removeBtn').disabled=selected<0;$('selectedInfo').textContent=selected>=0?`Фото ${selected+1}: ${placements[selected].w.toFixed(1)} × ${placements[selected].h.toFixed(1)} мм`:'Выберите изображение на листе, чтобы переместить или изменить размер.';
- $('thumbs').innerHTML='';photos.forEach((p,i)=>{let im=document.createElement('img');im.src=p.url;im.className='thumb'+(selected===i?' active':'');im.onclick=()=>{selected=i;render()};$('thumbs').append(im)})}
-function startDrag(e,i,kind){e.preventDefault();e.stopPropagation();selected=i;let q=placements[i],rect=sheet.getBoundingClientRect();drag={i,kind,startX:e.clientX,startY:e.clientY,orig:{...q},scale:rect.width/dims[0]};render();sheet.setPointerCapture(e.pointerId)}
-sheet.addEventListener('pointermove',e=>{if(!drag)return;let d=drag,dx=(e.clientX-d.startX)/d.scale,dy=(e.clientY-d.startY)/d.scale,q=placements[d.i];if(d.kind==='move'){q.x=Math.max(0,Math.min(dims[0]-q.w,d.orig.x+dx));q.y=Math.max(0,Math.min(dims[1]-q.h,d.orig.y+dy))}else{let ratio=d.orig.w/d.orig.h,nw=Math.max(10,d.orig.w+dx),nh=nw/ratio;if(d.orig.h+dy>nh)nh=d.orig.h+dy,nw=nh*ratio;q.w=Math.min(nw,dims[0]-q.x);q.h=Math.min(nh,dims[1]-q.y)}render()});
+let assets=[],items=[],selected=-1,orientation='portrait',fitMode='contain',dims=[210,297],drag=null;
+const DB='PrintMasterLocal',STORE='projects';
+function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2200)}
+function getDims(){let d=$('paper').value==='custom'?[+$('paperW').value,+$('paperH').value]:$('paper').value.split(',').map(Number);if(orientation==='landscape')d.reverse();return d}
+function updatePaper(){dims=getDims();$('customPaper').classList.toggle('hidden',$('paper').value!=='custom');$('paperInfo').textContent=`${dims[0]} × ${dims[1]} мм · ${orientation==='portrait'?'книжная':'альбомная'}`;render()}
+function openDB(){return new Promise((ok,no)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function db(action,value){let d=await openDB();return new Promise((ok,no)=>{let tx=d.transaction(STORE,action==='all'?'readonly':'readwrite'),s=tx.objectStore(STORE),r=action==='all'?s.getAll():action==='put'?s.put(value):action==='get'?s.get(value):s.delete(value);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);tx.oncomplete=()=>d.close()})}
+function dataURL(blob){return new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob)})}
+function makePlacement(assetId,w,h,rotation=0,fit='contain'){return {assetId,w,h,rotation,fit,x:0,y:0}}
+function addCopies(){let a=assets.find(x=>x.id===selectedAsset);if(!a){toast('Сначала выберите исходное изображение');return}let w=Math.max(5,+$('itemW').value||85),h=Math.max(5,+$('itemH').value||45),n=Math.max(1,Math.min(200,+$('copies').value||1)),rot=+$('rotation').value;
+ for(let i=0;i<n;i++)items.push(makePlacement(a.id,w,h,rot,fitMode));
+ autoPack(false);toast(`Добавлено элементов: ${n} · ${w} × ${h} мм`)}
+let selectedAsset=null;
+function autoPack(show=true){if(!items.length){render();return}let m=Math.max(0,+$('margin').value||0),g=Math.max(0,+$('gap').value||0),W=dims[0]-2*m,H=dims[1]-2*m;
+ let placed=[];let x=m,y=m,rowH=0;
+ for(let it of items){let w=it.w,h=it.h;if(it.rotation%180!==0)[w,h]=[h,w];
+  if(w>W||h>H){it.x=m;it.y=m;continue}
+  if(x+w>dims[0]-m+0.001){x=m;y+=rowH+g;rowH=0}
+  if(y+h>dims[1]-m+0.001){ // keep item visible, indicate overflow below the printable area
+    it.x=m;it.y=Math.max(m,dims[1]-h-m);continue
+  }
+  it.x=x;it.y=y;x+=w+g;rowH=Math.max(rowH,h)
+ }
+ render();if(show)toast('Автораскладка выполнена')}
+function render(){dims=getDims();let W=dims[0],H=dims[1],scale=sheet.clientWidth/W||1;sheet.innerHTML='';
+ sheet.style.aspectRatio=`${W}/${H}`;
+ if(!items.length)sheet.innerHTML='<div class="empty">Добавьте изображение<br>и разместите его на листе</div>';
+ items.forEach((it,i)=>{let a=assets.find(x=>x.id===it.assetId);if(!a)return;let im=document.createElement('img');im.src=a.url;im.className='placed'+(selected===i?' selected':'');im.draggable=false;
+ let iw=it.w,ih=it.h;if(it.rotation%180!==0)[iw,ih]=[ih,iw];
+ im.style.left=(it.x*scale)+'px';im.style.top=(it.y*scale)+'px';im.style.width=(iw*scale)+'px';im.style.height=(ih*scale)+'px';im.style.objectFit=it.fit;im.style.transform=`rotate(${it.rotation}deg)`;im.style.transformOrigin='center center';
+ im.addEventListener('pointerdown',e=>startDrag(e,i));sheet.append(im);
+ if($('cutLines').checked){let line=document.createElement('div');line.style.cssText=`position:absolute;left:${it.x*scale}px;top:${it.y*scale}px;width:${iw*scale}px;height:${ih*scale}px;border:1px dashed ${selected===i?'#1684bb':'#89999f'};pointer-events:none`;sheet.append(line)}
+ });
+ $('count').textContent=`${items.length} шт.`;$('jpgBtn').disabled=!items.length;$('pdfBtn').disabled=!items.length;$('removeSelected').disabled=selected<0;$('selectedInfo').textContent=selected>=0?(()=>{let it=items[selected],a=assets.find(x=>x.id===it.assetId);return `${a?.name||'Изображение'} · ${it.w} × ${it.h} мм · поворот ${it.rotation}° · ${it.fit==='cover'?'обрезка':'целиком'}`})():'Выберите элемент на листе, чтобы переместить его пальцем.';
+ $('thumbs').innerHTML='';assets.forEach(a=>{let wrap=document.createElement('div');wrap.className='thumbWrap';let im=document.createElement('img');im.src=a.url;im.className='thumb'+(selectedAsset===a.id?' active':'');im.onclick=()=>{selectedAsset=a.id;let q=assets.find(x=>x.id===a.id);$('addCopies').disabled=false;render();toast('Выбрано: '+q.name)};let nm=document.createElement('span');nm.className='thumbName';nm.textContent=a.name;wrap.append(im,nm);$('thumbs').append(wrap)})}
+function startDrag(e,i){e.preventDefault();selected=i;drag={i,sx:e.clientX,sy:e.clientY,x:items[i].x,y:items[i].y,scale:sheet.getBoundingClientRect().width/dims[0]};render();sheet.setPointerCapture(e.pointerId)}
+sheet.addEventListener('pointermove',e=>{if(!drag)return;let it=items[drag.i];it.x=Math.max(0,Math.min(dims[0]-it.w,drag.x+(e.clientX-drag.sx)/drag.scale));it.y=Math.max(0,Math.min(dims[1]-it.h,drag.y+(e.clientY-drag.sy)/drag.scale));render()});
 sheet.addEventListener('pointerup',()=>drag=null);sheet.addEventListener('pointercancel',()=>drag=null);
-$('files').addEventListener('change',async e=>{for(const f of e.target.files){if(!f.type.startsWith('image/'))continue;let url=URL.createObjectURL(f);let img=new Image();img.src=url;await img.decode();photos.push({url,width:img.naturalWidth,height:img.naturalHeight,name:f.name})}autoLayout();toast(`Добавлено: ${e.target.files.length}`);e.target.value=''});
-paper.onchange=updatePaper;$('customW').onchange=updatePaper;$('customH').onchange=updatePaper;
+$('files').onchange=async e=>{for(let f of e.target.files){if(!f.type.startsWith('image/'))continue;let url=URL.createObjectURL(f),im=new Image();im.src=url;await im.decode();assets.push({id:'a'+Date.now()+Math.random().toString(16).slice(2),url,name:f.name,width:im.naturalWidth,height:im.naturalHeight})}if(assets.length){selectedAsset=assets[assets.length-1].id;$('addCopies').disabled=false;toast(`Изображений в библиотеке: ${assets.length}`)}render();e.target.value=''};
+$('preset').onchange=()=>{if($('preset').value!=='custom'){let [w,h]=$('preset').value.split(',');$('itemW').value=w;$('itemH').value=h}};
+$('itemW').oninput=()=>$('preset').value='custom';$('itemH').oninput=()=>$('preset').value='custom';
 document.querySelectorAll('[data-orient]').forEach(b=>b.onclick=()=>{orientation=b.dataset.orient;document.querySelectorAll('[data-orient]').forEach(x=>x.classList.toggle('active',x===b));updatePaper()});
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));if(mode==='auto')autoLayout();else toast('Ручной режим: перетаскивайте фото на листе')});
-$('autoBtn').onclick=autoLayout;$('fitBtn').onclick=autoLayout;
-$('removeBtn').onclick=()=>{if(selected<0)return;photos.splice(selected,1);placements.splice(selected,1);selected=-1;if(mode==='auto')autoLayout();else render()};
-$('clearBtn').onclick=()=>{photos.forEach(p=>URL.revokeObjectURL(p.url));photos=[];placements=[];selected=-1;render()};
-function renderExportCanvas(){const dpi=+$('dpi').value,scale=dpi/25.4,w=Math.round(dims[0]*scale),h=Math.round(dims[1]*scale);if(w*h>120000000)throw Error('Слишком большой лист для памяти телефона');let c=document.createElement('canvas');c.width=w;c.height=h;let ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);return Promise.all(photos.map((p,i)=>new Promise((resolve,reject)=>{let im=new Image();im.onload=()=>{let q=placements[i];ctx.drawImage(im,q.x*scale,q.y*scale,q.w*scale,q.h*scale);resolve()};im.onerror=reject;im.src=p.url}))).then(()=>c)}
-$('jpgBtn').onclick=async()=>{try{let c=await renderExportCanvas();c.toBlob(blob=>{let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`PrintMaster_${dims[0]}x${dims[1]}_${$('dpi').value}dpi.jpg`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('JPG готов к сохранению')},'image/jpeg',.98)}catch(e){toast(e.message)}};
-$('pdfBtn').onclick=async()=>{try{let c=await renderExportCanvas(),data=c.toDataURL('image/png');let win=window.open('','_blank');if(!win){toast('Разрешите всплывающие окна для печати');return}win.document.write(`<html><head><title>Print Master</title><style>@page{size:${dims[0]}mm ${dims[1]}mm;margin:0}html,body{margin:0;padding:0;width:${dims[0]}mm;height:${dims[1]}mm}img{display:block;width:${dims[0]}mm;height:${dims[1]}mm}</style></head><body><img src="${data}" onload="setTimeout(()=>print(),350)"></body></html>`);win.document.close();toast('Открылось системное окно печати — выберите «Сохранить как PDF»')}catch(e){toast(e.message)}};
-
-async function saveCurrentProject(){
- if(!photos.length){toast('Сначала добавьте изображения');return}
- const name=prompt('Название проекта','Мой макет '+new Date().toLocaleDateString('ru-RU'));
- if(name===null)return;
- try{
-  const savedPhotos=[];
-  for(const p of photos){const response=await fetch(p.url);const blob=await response.blob();savedPhotos.push({data:await dataUrlFromBlob(blob),width:p.width,height:p.height,name:p.name})}
-  const project={id:Date.now(),name:name.trim()||'Без названия',created:new Date().toISOString(),
-   paper:paper.value,customW:+$('customW').value,customH:+$('customH').value,
-   orientation,mode,margin:+$('margin').value,gap:+$('gap').value,dpi:+$('dpi').value,
-   photos:savedPhotos,placements};
-  await dbAction('put',project);toast('Проект сохранён на этом телефоне')
- }catch(e){toast('Не удалось сохранить. Возможно, не хватает памяти телефона.')}
-}
-async function showProjects(){
- try{
-  const list=await dbAction('getAll');const host=$('projectsList');host.innerHTML='';
-  if(!list.length){host.innerHTML='<p class="muted">Сохранённых проектов пока нет.</p>'}
-  list.sort((a,b)=>b.id-a.id).forEach(p=>{
-   const row=document.createElement('div');row.className='projectItem';
-   const meta=document.createElement('div');meta.className='meta';
-   const title=document.createElement('b');title.textContent=p.name;
-   const sub=document.createElement('small');sub.textContent=new Date(p.created).toLocaleString('ru-RU')+' · '+p.photos.length+' фото';
-   meta.append(title,sub);
-   const load=document.createElement('button');load.textContent='Открыть';load.onclick=()=>loadProject(p.id);
-   const del=document.createElement('button');del.textContent='Удалить';del.onclick=async()=>{if(confirm('Удалить проект «'+p.name+'»?')){await dbAction('delete',p.id);showProjects()}};
-   row.append(meta,load,del);host.append(row)
-  });
-  $('projectsDialog').showModal()
- }catch(e){toast('Не удалось открыть список проектов')}
-}
-async function loadProject(id){
- try{
-  const p=await dbAction('get',id);if(!p)return;
-  photos.forEach(x=>URL.revokeObjectURL(x.url));photos=[];
-  for(const item of p.photos){const blob=await blobFromDataUrl(item.data);photos.push({url:URL.createObjectURL(blob),width:item.width,height:item.height,name:item.name})}
-  paper.value=p.paper;$('customW').value=p.customW||100;$('customH').value=p.customH||150;
-  orientation=p.orientation;mode=p.mode;$('margin').value=p.margin;$('gap').value=p.gap;$('dpi').value=p.dpi||300;
-  document.querySelectorAll('[data-orient]').forEach(b=>b.classList.toggle('active',b.dataset.orient===orientation));
-  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
-  placements=p.placements||[];selected=-1;updatePaper();$('projectsDialog').close();toast('Проект открыт')
- }catch(e){toast('Не удалось загрузить проект')}
-}
-$('saveProject').onclick=saveCurrentProject;
-$('openProject').onclick=showProjects;
-$('closeProjects').onclick=()=>$('projectsDialog').close();
-
+document.querySelectorAll('[data-fit]').forEach(b=>b.onclick=()=>{fitMode=b.dataset.fit;document.querySelectorAll('[data-fit]').forEach(x=>x.classList.toggle('active',x===b))});
+$('paper').onchange=updatePaper;$('paperW').onchange=updatePaper;$('paperH').onchange=updatePaper;$('addCopies').onclick=addCopies;$('autoPack').onclick=()=>autoPack(true);
+$('removeSelected').onclick=()=>{if(selected<0)return;items.splice(selected,1);selected=-1;render()};
+$('clearSheet').onclick=()=>{items=[];selected=-1;render()};
+$('clearAssets').onclick=()=>{if(!confirm('Удалить все исходные изображения?'))return;assets.forEach(a=>URL.revokeObjectURL(a.url));assets=[];items=[];selected=-1;selectedAsset=null;$('addCopies').disabled=true;render()};
+function exportCanvas(){let dpi=+$('dpi').value,s=dpi/25.4,w=Math.round(dims[0]*s),h=Math.round(dims[1]*s);if(w*h>110000000)throw Error('Слишком большой лист для памяти телефона');let c=document.createElement('canvas');c.width=w;c.height=h;let ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+ return Promise.all(items.map(it=>new Promise((ok,no)=>{let a=assets.find(x=>x.id===it.assetId);if(!a){ok();return}let im=new Image();im.onload=()=>{let iw=it.w*s,ih=it.h*s,sw=iw,sh=ih,sx=0,sy=0,ratio=im.width/im.height,box=iw/ih;
+ if(it.fit==='contain'){let sc=Math.min(iw/im.width,ih/im.height);sw=im.width*sc;sh=im.height*sc;sx=(iw-sw)/2;sy=(ih-sh)/2}else if(ratio>box){sw=ih*ratio;sx=(iw-sw)/2}else{sh=iw/ratio;sy=(ih-sh)/2}
+ ctx.save();ctx.translate((it.x+it.w/2)*s,(it.y+it.h/2)*s);ctx.rotate(it.rotation*Math.PI/180);ctx.beginPath();ctx.rect(-iw/2,-ih/2,iw,ih);ctx.clip();ctx.drawImage(im,sx-iw/2,sy-ih/2,sw,sh);ctx.restore();
+ if($('cutLines').checked){ctx.save();ctx.strokeStyle='#777';ctx.lineWidth=Math.max(1,s*.12);ctx.setLineDash([s, s*.6]);ctx.strokeRect(it.x*s,it.y*s,it.w*s,it.h*s);ctx.restore()}ok()};im.onerror=no;im.src=a.url}))).then(()=>c)}
+$('jpgBtn').onclick=async()=>{try{let c=await exportCanvas();c.toBlob(b=>{let u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`PrintMaster_${dims[0]}x${dims[1]}_${$('dpi').value}dpi.jpg`;a.click();setTimeout(()=>URL.revokeObjectURL(u),2500);toast('JPG подготовлен')},'image/jpeg',.98)}catch(e){toast(e.message)}};
+$('pdfBtn').onclick=async()=>{try{let c=await exportCanvas(),data=c.toDataURL('image/png'),win=window.open('','_blank');if(!win){toast('Разрешите всплывающие окна');return}win.document.write(`<html><head><title>Print Master</title><style>@page{size:${dims[0]}mm ${dims[1]}mm;margin:0}html,body{margin:0;width:${dims[0]}mm;height:${dims[1]}mm}img{width:${dims[0]}mm;height:${dims[1]}mm;display:block}</style></head><body><img src="${data}" onload="setTimeout(()=>print(),400)"></body></html>`);win.document.close();toast('В печати выберите «Сохранить как PDF»')}catch(e){toast(e.message)}};
+async function saveProject(){if(!assets.length){toast('Нет изображений для сохранения');return}let name=prompt('Название проекта','Мой макет');if(name===null)return;try{let aa=[];for(let a of assets){let b=await fetch(a.url).then(r=>r.blob());aa.push({id:a.id,name:a.name,width:a.width,height:a.height,data:await dataURL(b)})}await db('put',{id:Date.now(),name:name||'Без названия',created:new Date().toISOString(),paper:$('paper').value,paperW:+$('paperW').value,paperH:+$('paperH').value,orientation,margin:+$('margin').value,gap:+$('gap').value,dpi:+$('dpi').value,preset:$('preset').value,itemW:+$('itemW').value,itemH:+$('itemH').value,copies:+$('copies').value,rotation:+$('rotation').value,fitMode,cutLines:$('cutLines').checked,assets:aa,items});toast('Проект сохранён на устройстве')}catch(e){toast('Не удалось сохранить проект: возможно, не хватает памяти')}}
+async function showProjects(){let ps=await db('all');let host=$('projectsList');host.innerHTML='';if(!ps.length)host.textContent='Сохранённых проектов пока нет.';ps.sort((a,b)=>b.id-a.id).forEach(p=>{let row=document.createElement('div');row.className='projectItem';let meta=document.createElement('div');meta.className='meta';let b=document.createElement('b');b.textContent=p.name;let sm=document.createElement('small');sm.textContent=new Date(p.created).toLocaleString('ru-RU')+' · '+p.items.length+' элементов';meta.append(b,sm);let load=document.createElement('button');load.textContent='Открыть';load.onclick=()=>loadProject(p.id);let del=document.createElement('button');del.textContent='Удалить';del.onclick=async()=>{if(confirm('Удалить проект?')){await db('delete',p.id);showProjects()}};row.append(meta,load,del);host.append(row)});$('projectsDialog').showModal()}
+async function loadProject(id){let p=await db('get',id);if(!p)return;assets=[];for(let a of p.assets){let blob=await fetch(a.data).then(r=>r.blob());assets.push({...a,url:URL.createObjectURL(blob)})}items=p.items||[];$('paper').value=p.paper;$('paperW').value=p.paperW;$('paperH').value=p.paperH;orientation=p.orientation;$('margin').value=p.margin;$('gap').value=p.gap;$('dpi').value=p.dpi;$('preset').value=p.preset;$('itemW').value=p.itemW;$('itemH').value=p.itemH;$('copies').value=p.copies;$('rotation').value=p.rotation;fitMode=p.fitMode;$('cutLines').checked=p.cutLines;selected=-1;selectedAsset=assets[0]?.id||null;$('addCopies').disabled=!assets.length;document.querySelectorAll('[data-orient]').forEach(b=>b.classList.toggle('active',b.dataset.orient===orientation));document.querySelectorAll('[data-fit]').forEach(b=>b.classList.toggle('active',b.dataset.fit===fitMode));updatePaper();$('projectsDialog').close();toast('Проект открыт')}
+$('saveProject').onclick=saveProject;$('openProject').onclick=showProjects;$('closeProjects').onclick=()=>$('projectsDialog').close();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 updatePaper();
