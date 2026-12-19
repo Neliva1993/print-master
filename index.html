@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#315c72">
+<meta name="description" content="Офлайн-раскладка изображений для печати">
+<link rel="manifest" href="manifest.webmanifest">
+
+<title>Print Master</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="logo">PM</div><div><b>Print Master</b><small>Макеты для печати</small></div></div>
+  <span id="offline" class="offline">● Офлайн готов</span>
+</header>
+<main>
+<section class="panel controls">
+  <h1>Новый макет</h1>
+  <div class="field"><label for="paper">Формат бумаги</label>
+    <select id="paper">
+      <option value="100,150">10 × 15 см</option><option value="210,297">А4</option>
+      <option value="148,210">А5</option><option value="130,180">13 × 18 см</option>
+      <option value="105,148">А6</option><option value="127,178">5 × 7 дюймов</option>
+      <option value="90,130">9 × 13 см</option><option value="custom">Свой размер…</option>
+    </select>
+  </div>
+  <div class="row custom hidden" id="custom">
+    <div class="field"><label>Ширина, мм</label><input id="customW" type="number" min="20" max="1000" value="100"></div>
+    <div class="field"><label>Высота, мм</label><input id="customH" type="number" min="20" max="1000" value="150"></div>
+  </div>
+  <div class="field"><label>Ориентация</label><div class="seg">
+    <button class="segbtn active" data-orient="portrait">Книжная</button><button class="segbtn" data-orient="landscape">Альбомная</button>
+  </div></div>
+  <div class="field"><label>Режим</label><div class="seg">
+    <button class="segbtn active" data-mode="auto">Автораскладка</button><button class="segbtn" data-mode="manual">Ручная</button>
+  </div></div>
+  <div class="row">
+    <div class="field"><label for="margin">Поля, мм</label><input id="margin" type="number" min="0" max="30" value="3" step="0.5"></div>
+    <div class="field"><label for="gap">Интервал, мм</label><input id="gap" type="number" min="0" max="20" value="2" step="0.5"></div>
+  </div>
+  <div class="field"><label for="dpi">Качество экспорта</label><select id="dpi"><option value="300">300 DPI — печать</option><option value="200">200 DPI</option><option value="150">150 DPI</option></select></div>
+  <div class="actions">
+    <label class="primary filebtn">＋ Добавить изображения<input id="files" type="file" accept="image/*" multiple></label>
+    <button id="autoBtn" class="secondary">Разложить автоматически</button>
+  </div>
+  <div class="row project-actions">
+    <button id="saveProject" class="secondary">Сохранить проект</button>
+    <button id="openProject" class="secondary">Мои проекты</button>
+  </div>
+  <div class="hint">Фотографии обрабатываются прямо на устройстве. После первой установки приложение можно использовать без интернета.</div>
+</section>
+<section class="panel workspace">
+  <div class="workhead"><div><h2>Лист печати</h2><p id="paperInfo">100 × 150 мм · книжная</p></div><span id="count" class="count">0 фото</span></div>
+  <div class="stage"><div id="sheet" class="sheet"><div class="empty">Добавьте изображения<br>для начала работы</div></div></div>
+  <div class="toolrow">
+    <button id="fitBtn" class="secondary">↔ Подогнать</button>
+    <button id="removeBtn" class="secondary danger">Удалить выбранное</button>
+  </div>
+  <div class="selectedInfo" id="selectedInfo">Выберите изображение на листе, чтобы переместить или изменить размер.</div>
+  <div class="exports">
+    <button id="jpgBtn" class="primary" disabled>Сохранить JPG</button>
+    <button id="pdfBtn" class="secondary" disabled>Печать / PDF</button>
+  </div>
+  <div class="hint">Для ручной раскладки перетаскивайте фото пальцем. Потяните за угол выбранного фото, чтобы изменить размер.</div>
+</section>
+<section class="panel gallery">
+  <div class="workhead"><h2>Изображения</h2><button id="clearBtn" class="textbtn">Очистить всё</button></div>
+  <div id="thumbs" class="thumbs"><span class="muted">Здесь появятся добавленные фотографии.</span></div>
+</section>
+</main>
+<div id="toast" class="toast"></div>
+<dialog id="projectsDialog" class="projectsDialog">
+  <div class="dialogHead"><h2>Мои проекты</h2><button id="closeProjects" class="textbtn">Закрыть</button></div>
+  <div id="projectsList" class="projectsList"></div>
+</dialog>
+<script src="app.js"></script>
+</body></html>
